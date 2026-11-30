@@ -11,7 +11,7 @@ export const CALENDAR_FILTER_TYPE_LABELS: Record<CalendarFilterType, string> = {
   CREATIVE: OPPORTUNITY_LISTING_TYPE_LABEL,
 }
 
-export function isAllCalendarFilterTypesSelected(selectedTypes: Set<string>): boolean {
+export function isAllCalendarFilterTypesSelected(selectedTypes: ReadonlySet<string>): boolean {
   return CALENDAR_FILTER_TYPES.every((t) => selectedTypes.has(t))
 }
 

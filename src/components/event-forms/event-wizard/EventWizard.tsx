@@ -19,6 +19,15 @@ import { DEFAULT_EVENT_ERROR_MESSAGE } from "@/lib/validations/events"
 import { buildEventPayload, type UserInfo } from "./payload-builders"
 import { normalizeShareRecipientEmails } from "@/lib/listings/share"
 import { useAuth } from "@/hooks/use-auth"
+import { captureAnalyticsEvent } from "@/lib/analytics/capture"
+import { toAnalyticsListingType } from "@/lib/analytics/listing-type"
+import {
+  flushListingFormStarted,
+  initialListingFormStartedState,
+  listingSubmissionDecision,
+  reduceListingFormStarted,
+} from "@/lib/analytics/listing-form-events"
+import { analyticsUserType } from "@/lib/analytics/user-type"
 import { useToast } from "@/contexts/ToastContext"
 import { apiPost, apiGet, apiPut } from "@/lib/client/fetch-utils"
 import { supabase } from "@/lib/supabase/client"
@@ -71,7 +80,9 @@ export function EventWizard({ onSuccess, onClose, listingId }: EventWizardProps)
   /** Edit-only source of truth for listing promo photos (create still uses promoFiles). */
   const [listingPhotoDraft, setListingPhotoDraft] = useState<ListingPhotoDraftItem[]>([])
   const organizerPiecePhotosRef = useRef<Record<string, OrganizerProgramPiecePhoto[]>>({})
-  const { user, userName } = useAuth()
+  const formStartedRef = useRef(initialListingFormStartedState)
+  const submittedIdsRef = useRef<ReadonlySet<string>>(new Set())
+  const { user, userName, role, isAuthed, isLoading } = useAuth()
   const { showToast } = useToast()
 
   // Fetch pronouns from profile - fetch once on mount if user exists
@@ -100,6 +111,42 @@ export function EventWizard({ onSuccess, onClose, listingId }: EventWizardProps)
       cancelled = true
     }
   }, [user])
+
+  useEffect(() => {
+    try {
+      const decision = flushListingFormStarted(formStartedRef.current, {
+        isNewListing: !listingId,
+        authReady: !isLoading,
+      })
+      formStartedRef.current = decision.state
+      if (!decision.captureType) return
+      captureAnalyticsEvent("listing_form_started", {
+        listing_type: decision.captureType,
+        user_type: analyticsUserType(role, isAuthed),
+      })
+    } catch {
+      // Choosing a listing type must not depend on analytics.
+    }
+  }, [listingId, isLoading, role, isAuthed])
+
+  const handleChangeType = (next: EventType) => {
+    setEventType(next)
+    try {
+      const decision = reduceListingFormStarted(formStartedRef.current, {
+        isNewListing: !listingId,
+        authReady: !isLoading,
+        listingType: toAnalyticsListingType(next),
+      })
+      formStartedRef.current = decision.state
+      if (!decision.captureType) return
+      captureAnalyticsEvent("listing_form_started", {
+        listing_type: decision.captureType,
+        user_type: analyticsUserType(role, isAuthed),
+      })
+    } catch {
+      // The selected type is already stored. Analytics cannot block the wizard.
+    }
+  }
 
   useEffect(() => {
     if (!listingId) {
@@ -494,6 +541,29 @@ export function EventWizard({ onSuccess, onClose, listingId }: EventWizardProps)
 
       const response = await apiPost<{ id: string; payment_required?: boolean }>("/api/events", payload)
 
+      if (typeof response?.id === "string" && response.id.length > 0) {
+        try {
+          const paymentRequired = response.payment_required === true
+          const decision = listingSubmissionDecision(submittedIdsRef.current, {
+            type: "created",
+            listingId: response.id,
+            paymentRequired,
+          })
+          submittedIdsRef.current = decision.sentIds
+          const listingType = toAnalyticsListingType(eventType)
+          if (decision.capture && listingType && !isLoading) {
+            captureAnalyticsEvent("listing_submitted", {
+              listing_id: response.id,
+              listing_type: listingType,
+              payment_required: paymentRequired,
+              user_type: analyticsUserType(role, isAuthed),
+            })
+          }
+        } catch {
+          // Listing creation and checkout continue when analytics fails.
+        }
+      }
+
       if (response?.payment_required) {
         try {
           const checkoutResponse = await apiPost<{ url: string }>("/api/stripe/create-checkout-session", {
@@ -618,7 +688,7 @@ export function EventWizard({ onSuccess, onClose, listingId }: EventWizardProps)
         <BasicInfoStep
           form={form}
           eventType={eventType}
-          onChangeType={setEventType}
+          onChangeType={handleChangeType}
           lockListingType={!!listingId}
         />
       )}
