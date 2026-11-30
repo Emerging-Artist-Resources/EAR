@@ -1,6 +1,10 @@
 "use client"
 
 import { Button } from "@/components/ui/button"
+import { useAuth } from "@/hooks/use-auth"
+import { captureAnalyticsEvent } from "@/lib/analytics/capture"
+import { filterAppliedChange } from "@/lib/analytics/filter-applied"
+import { analyticsUserType } from "@/lib/analytics/user-type"
 import {
   CALENDAR_FILTER_TYPES,
   CALENDAR_FILTER_TYPE_LABELS,
@@ -15,11 +19,27 @@ interface FilterBarProps {
 }
 
 export function FilterBar({ selectedTypes, onChangeEventType }: FilterBarProps) {
+  const { role, isAuthed, isLoading } = useAuth()
   const isAllSelected = isAllCalendarFilterTypesSelected(selectedTypes)
+
+  const applyNext = (next: Set<string>) => {
+    const change = filterAppliedChange(selectedTypes, next)
+    onChangeEventType(next)
+    if (!change || isLoading) return
+    try {
+      captureAnalyticsEvent("filter_applied", {
+        selected_types: change.selected_types,
+        scope: change.scope,
+        user_type: analyticsUserType(role, isAuthed),
+      })
+    } catch {
+      // Filter changes must not depend on analytics.
+    }
+  }
 
   const handleToggle = (type: string) => {
     if (isAllSelected) {
-      onChangeEventType(new Set([type]))
+      applyNext(new Set([type]))
     } else {
       const newSet = new Set(selectedTypes)
       if (newSet.has(type)) {
@@ -27,12 +47,12 @@ export function FilterBar({ selectedTypes, onChangeEventType }: FilterBarProps) 
       } else {
         newSet.add(type)
       }
-      onChangeEventType(newSet)
+      applyNext(newSet)
     }
   }
 
   const handleSelectAll = () => {
-    onChangeEventType(new Set(CALENDAR_FILTER_TYPES))
+    applyNext(new Set(CALENDAR_FILTER_TYPES))
   }
 
   return (

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useMemo, type CSSProperties } from "react"
+import { useState, useEffect, useMemo, useRef, type CSSProperties } from "react"
 import { Modal } from "@/components/ui/modal"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
@@ -49,6 +49,10 @@ import { ClassDetailContent } from "./ClassDetailContent"
 import { AuditionDetailContent } from "./AuditionDetailContent"
 import { OpportunityDetailContent } from "./OpportunityDetailContent"
 import { getFilterTypeColor } from "./event-colors"
+import { captureAnalyticsEvent } from "@/lib/analytics/capture"
+import { toAnalyticsListingType } from "@/lib/analytics/listing-type"
+import { analyticsUserType } from "@/lib/analytics/user-type"
+import { useAuth } from "@/hooks/use-auth"
 
 function getTypeLabel(type: string): string {
   return getCalendarListingTypeLabel(type)
@@ -90,6 +94,8 @@ export function ListingDetailsModal({
   const [showAllDates, setShowAllDates] = useState(false)
   const [selectedOrganizerPieceId, setSelectedOrganizerPieceId] = useState<string | null>(null)
   const [childListings, setChildListings] = useState<ChildListingSummary[]>([])
+  const viewedListingIdRef = useRef<string | null>(null)
+  const { role, isAuthed, isLoading } = useAuth()
 
   const activeListing = useMemo(() => {
     if (listing && listingId && listing.id === listingId) {
@@ -218,6 +224,28 @@ export function ListingDetailsModal({
       abortController.abort()
     }
   }, [isOpen, listingId])
+
+  useEffect(() => {
+    // The organizer piece overlay is not a separate listing view.
+    if (!isOpen || !listingId) {
+      viewedListingIdRef.current = null
+      return
+    }
+    if (isLoading || !activeListing || activeListing.id !== listingId) return
+    if (viewedListingIdRef.current === listingId) return
+    const listingType = toAnalyticsListingType(activeListing.type)
+    if (!listingType) return
+    viewedListingIdRef.current = listingId
+    try {
+      captureAnalyticsEvent("listing_viewed", {
+        listing_id: listingId,
+        listing_type: listingType,
+        user_type: analyticsUserType(role, isAuthed),
+      })
+    } catch {
+      // Listing details must still render when analytics fails.
+    }
+  }, [isOpen, listingId, activeListing, isLoading, role, isAuthed])
 
   const title = activeListing ? getListingTitle(activeListing) : "Listing Details"
   const typeLabel = activeListing ? getTypeLabel(activeListing.type) : ""

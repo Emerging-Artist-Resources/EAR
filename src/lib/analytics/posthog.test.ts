@@ -304,6 +304,193 @@ describe("prepareAnalyticsEvent", () => {
   })
 })
 
+describe("listing form events", () => {
+  const environment: AnalyticsEnvironment = "production"
+
+  function formEvent(
+    event: string,
+    pathname: string,
+    properties: CaptureResult["properties"] = {},
+    extras: Partial<CaptureResult> = {},
+  ): CaptureResult {
+    return capture(
+      {
+        distinct_id: "$posthog_cookieless",
+        $cookieless_mode: true,
+        $process_person_profile: false,
+        $is_identified: false,
+        $current_url: `https://ear.org${pathname}`,
+        $pathname: pathname,
+        ...properties,
+      },
+      { event, ...extras },
+    )
+  }
+
+  it("keeps a form event on an exact listing route after replacing the payload", () => {
+    const result = prepareAnalyticsEvent(
+      formEvent(
+        "listing_submitted",
+        "/forms",
+        {
+          $current_url: "https://ear.org/forms?returnTo=/profile/settings&email=secret@example.com#paid",
+          $host: "ear.org",
+          $referrer: "https://ear.org/auth/callback?code=secret",
+          $referring_domain: "ear.org",
+          $prev_pageview_pathname: "/auth/callback",
+          user_type: "member",
+          listing_id: "listing-1",
+          listing_type: "performance",
+          payment_required: false,
+          listing_title: "Secret premiere",
+        },
+        {
+          $set: { email: "secret@example.com" },
+          $set_once: { $initial_referrer: "https://ear.org/auth/callback?code=secret" },
+          $unset: ["email"],
+        },
+      ),
+      environment,
+    )
+
+    expect(result).not.toBeNull()
+    expect(result?.properties).toMatchObject({
+      distinct_id: "$posthog_cookieless",
+      $process_person_profile: false,
+      environment,
+      user_type: "member",
+      listing_id: "listing-1",
+      listing_type: "performance",
+      payment_required: false,
+    })
+    expect(result?.properties.$browser).toBeUndefined()
+    expect(result?.properties.$pageview_id).toBeUndefined()
+    expect(result?.properties.$current_url).toBeUndefined()
+    expect(result?.properties.$pathname).toBeUndefined()
+    expect(result?.properties.$host).toBeUndefined()
+    expect(result?.properties.$referrer).toBeUndefined()
+    expect(result?.properties.listing_title).toBeUndefined()
+    expect(result?.properties.$set).toBeUndefined()
+    expect(result?.$set).toBeUndefined()
+    expect(result?.$set_once).toBeUndefined()
+    expect(result?.$unset).toBeUndefined()
+    expect(JSON.stringify(result)).not.toContain("returnTo")
+    expect(JSON.stringify(result)).not.toContain("secret")
+  })
+
+  it.each(["/forms/", "/profile", "/profile/listings"])("keeps a form event on %s", (pathname) => {
+    expect(
+      prepareAnalyticsEvent(formEvent("listing_form_opened", pathname, { user_type: "anonymous" }), environment),
+    ).not.toBeNull()
+  })
+
+  it.each([
+    "/forms/payment-success",
+    "/forms/payment-cancel",
+    "/profile/settings",
+    "/profile/saved",
+    "/admin",
+    "/auth/callback",
+  ])("drops a form event on %s", (pathname) => {
+    expect(
+      prepareAnalyticsEvent(formEvent("listing_form_started", pathname, { user_type: "member" }), environment),
+    ).toBeNull()
+  })
+
+  it.each(["$pageview", "listing_viewed", "filter_applied", "listing_external_link_clicked"])(
+    "drops %s on a listing form route",
+    (event) => {
+      expect(prepareAnalyticsEvent(formEvent(event, "/forms", { listing_id: "listing-1" }), environment)).toBeNull()
+      expect(
+        prepareAnalyticsEvent(formEvent(event, "/profile/listings", { listing_id: "listing-1" }), environment),
+      ).toBeNull()
+    },
+  )
+
+  it("keeps a form event when optional cookieless fields are absent", () => {
+    const event = formEvent("listing_form_opened", "/profile", { user_type: "admin" })
+    delete event.properties.distinct_id
+    delete event.properties.$cookieless_mode
+    delete event.properties.$process_person_profile
+    delete event.properties.$is_identified
+
+    const result = prepareAnalyticsEvent(event, environment)
+    expect(result?.properties.user_type).toBe("admin")
+    expect(result?.properties.distinct_id).toBeUndefined()
+  })
+
+  it.each([
+    { distinct_id: "user-123" },
+    { $process_person_profile: true },
+    { $cookieless_mode: false },
+    { $is_identified: true },
+  ])("drops a form event with persistent identity %j", (identity) => {
+    expect(
+      prepareAnalyticsEvent(
+        formEvent("listing_submitted", "/forms", {
+          ...identity,
+          user_type: "member",
+          listing_id: "listing-1",
+          listing_type: "class",
+          payment_required: true,
+        }),
+        environment,
+      ),
+    ).toBeNull()
+  })
+
+  it("removes an excluded previous pageview from a later public pageview", () => {
+    const forms = prepareAnalyticsEvent(
+      capture({
+        $current_url: "https://ear.org/calendar",
+        $pathname: "/calendar",
+        $prev_pageview_pathname: "/forms",
+      }),
+      environment,
+    )
+    const listings = prepareAnalyticsEvent(
+      capture({
+        $current_url: "https://ear.org/calendar",
+        $pathname: "/calendar",
+        $prev_pageview_pathname: "/profile/listings",
+      }),
+      environment,
+    )
+    const publicPrevious = prepareAnalyticsEvent(
+      capture({
+        $current_url: "https://ear.org/about-us",
+        $pathname: "/about-us",
+        $prev_pageview_pathname: "/calendar",
+      }),
+      environment,
+    )
+
+    expect(forms?.properties.$prev_pageview_pathname).toBeUndefined()
+    expect(listings?.properties.$prev_pageview_pathname).toBeUndefined()
+    expect(publicPrevious?.properties.$prev_pageview_pathname).toBe("/calendar")
+  })
+
+  it("strips the listing query from a public calendar event and keeps listing_id", () => {
+    const result = prepareAnalyticsEvent(
+      capture(
+        {
+          $current_url: "https://ear.org/calendar?listingId=listing-1&email=a@b.com",
+          $pathname: "/calendar",
+          listing_id: "listing-1",
+          listing_type: "audition",
+          user_type: "anonymous",
+        },
+        { event: "listing_viewed" },
+      ),
+      environment,
+    )
+
+    expect(result?.properties.$current_url).toBe("https://ear.org/calendar")
+    expect(result?.properties.listing_id).toBe("listing-1")
+    expect(JSON.stringify(result)).not.toContain("a@b.com")
+  })
+})
+
 describe("initPostHog", () => {
   const enabled = {
     NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "phc_test",
