@@ -247,6 +247,7 @@ export function DonationForm({ lockedRecipient, statusMessage, orgDonationHero, 
     <>
       <DonationFunnelTrustHeader
         variant={lockedRecipient ? "artist" : "generic"}
+        showMignolo={Boolean(lockedRecipient)}
         className="mb-4 max-w-3xl mx-auto gap-1.5 px-2"
       />
     <Card className="max-w-3xl mx-auto px-6 py-5 bg-white">
@@ -280,8 +281,10 @@ export function DonationForm({ lockedRecipient, statusMessage, orgDonationHero, 
         <H2 className="text-2xl font-bold text-gray-900 mb-1">
           {lockedRecipient ? `Support ${recipientLabel}` : "Make a Donation"}
         </H2>
-        {lockedRecipient || effectiveOrgHero ? (
+        {lockedRecipient ? (
           <Text className="text-gray-600">Emerging Artist Resources x mignolo is a 501(c)(3) tax-exempt organization. <br />Your gift is tax-deductible to the extent permitted by law.</Text>
+        ) : effectiveOrgHero ? (
+          <Text className="text-gray-600">Emerging Artist Resources is a 501(c)(3) tax-exempt organization. <br />Your gift is tax-deductible to the extent permitted by law.</Text>
         ) : (
           <Text className="text-gray-600">
             Your support helps us continue providing resources for emerging artists.
