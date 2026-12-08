@@ -8,11 +8,14 @@ export type DonationFunnelTrustVariant = "artist" | "generic"
 type DonationFunnelTrustHeaderProps = {
   variant?: DonationFunnelTrustVariant
   className?: string
+  /** Artist fiscal-sponsorship pages keep the partner mark. EAR /donate hides it. */
+  showMignolo?: boolean
 }
 
 export function DonationFunnelTrustHeader({
   variant = "generic",
   className,
+  showMignolo = true,
 }: DonationFunnelTrustHeaderProps) {
   return (
     <div className={cn("flex flex-col items-center gap-2", className)}>
@@ -25,14 +28,16 @@ export function DonationFunnelTrustHeader({
           className="h-20 w-auto"
           priority
         />
-        <Image
-          src="/logos/mignolo/mignolo-logo.png"
-          alt="mignolo"
-          width={199}
-          height={80}
-          className="h-12 w-auto"
-          priority
-        />
+        {showMignolo ? (
+          <Image
+            src="/logos/mignolo/mignolo-logo.png"
+            alt="mignolo"
+            width={199}
+            height={80}
+            className="h-12 w-auto"
+            priority
+          />
+        ) : null}
       </div>
       <p className="text-sm text-gray-600 text-center">Secure donation powered by Stripe</p>
       {variant === "artist" && (
