@@ -68,7 +68,7 @@ export async function trySendInternalDonationNotifications({
   const { data: donation, error: fetchError } = await supabase
     .from("donations")
     .select(
-      "id, donor_name, donor_email, message, recipient_name, recipient_user_id, amount, payment_status, internal_notification_sent_at, cover_card_fee, cover_fiscal_fee, designation_option_id, designation_label_snapshot",
+      "id, donor_name, donor_email, message, recipient_name, recipient_user_id, amount, payment_status, internal_notification_sent_at, cover_card_fee, cover_fiscal_fee, designation_option_id, designation_label_snapshot, stripe_account",
     )
     .eq("id", donationId)
     .single()

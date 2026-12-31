@@ -3,6 +3,7 @@ import {
   generateMinimalDonationPdfFallback,
   type GenerateDonationPdfInput,
 } from "@/lib/pdf/generateDonationPdf"
+import type { DonationStripeAccount } from "@/lib/payments/donationStripeAccount"
 
 export type DonationReceiptRow = {
   id: string
@@ -17,6 +18,7 @@ export type DonationReceiptRow = {
   cover_fiscal_fee: boolean | null
   designation_option_id: string | null
   designation_label_snapshot: string | null
+  stripe_account?: DonationStripeAccount | null
 }
 
 export type DonationReceiptOverrides = {
@@ -72,6 +74,7 @@ export function toDonationReceiptPdfInput(
       : {
           coverCardFee: Boolean(row.cover_card_fee),
         },
+    stripeAccount: row.stripe_account ?? null,
   }
 }
 
