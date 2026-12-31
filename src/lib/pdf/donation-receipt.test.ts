@@ -18,6 +18,7 @@ function receiptRow(overrides: Partial<DonationReceiptRow> = {}): DonationReceip
     cover_fiscal_fee: true,
     designation_option_id: "general",
     designation_label_snapshot: "General support",
+    stripe_account: "ear",
     ...overrides,
   }
 }
@@ -58,7 +59,18 @@ describe("toDonationReceiptPdfInput", () => {
       donorMessage: "Keep creating!",
       designationLabel: "General support",
       feeCoverage: { coverFiscalFee: true, coverCardFee: true },
+      stripeAccount: "ear",
     })
+  })
+
+  it("preserves the stored sponsor account for historical gift branding", () => {
+    const input = toDonationReceiptPdfInput(receiptRow({ stripe_account: "sponsor" }), {
+      dateLabel: "June 1, 2026",
+    })
+    expect(input.stripeAccount).toBe("sponsor")
+    expect(input.amountCents).toBe(5250)
+    expect(input.designationLabel).toBe("General support")
+    expect(input.feeCoverage).toEqual({ coverFiscalFee: true, coverCardFee: true })
   })
 
   it("omits the fiscal fee row for EAR donations with no recipient", () => {

@@ -977,7 +977,7 @@ export async function fetchPaidDonationsForExportRepo(
 }
 
 const RECEIPT_DONATION_COLUMNS =
-  "id, created_at, donor_name, donor_email, message, recipient_name, recipient_user_id, amount, cover_card_fee, cover_fiscal_fee, designation_option_id, designation_label_snapshot";
+  "id, created_at, donor_name, donor_email, message, recipient_name, recipient_user_id, amount, cover_card_fee, cover_fiscal_fee, designation_option_id, designation_label_snapshot, stripe_account";
 
 export async function fetchPaidDonationReceiptRepo(
   userId: string,
@@ -1013,5 +1013,9 @@ export async function fetchPaidDonationReceiptRepo(
     cover_fiscal_fee: (data.cover_fiscal_fee as boolean | null) ?? null,
     designation_option_id: (data.designation_option_id as string | null) ?? null,
     designation_label_snapshot: (data.designation_label_snapshot as string | null) ?? null,
+    stripe_account:
+      data.stripe_account === "ear" || data.stripe_account === "sponsor"
+        ? data.stripe_account
+        : null,
   };
 }

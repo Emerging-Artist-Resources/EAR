@@ -5,6 +5,7 @@ import type { PDFFont } from "pdf-lib"
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib"
 import { EAR_PDF_LOGO_TITLE_GAP, embedEarPdfLogo, scaleEarPdfLogoSize } from "@/lib/pdf/ear-pdf-logo"
 import { embedMignoloPdfLogo, scaleMignoloPdfLogoSize } from "@/lib/pdf/mignolo-pdf-logo"
+import type { DonationStripeAccount } from "@/lib/payments/donationStripeAccount"
 
 export type GenerateDonationPdfInput = {
   donorName: string
@@ -19,6 +20,15 @@ export type GenerateDonationPdfInput = {
   designationLabel?: string
   /** Optional fee rows on the receipt. Artist donations typically set both; org (EAR) donations only card. */
   feeCoverage?: { coverFiscalFee?: boolean; coverCardFee?: boolean }
+  /** Stored processor account. Historical sponsor gifts keep the Mignolo mark. */
+  stripeAccount?: DonationStripeAccount | null
+}
+
+/** Historical Mignolo-processed gifts keep the partner mark; EAR gifts omit it. */
+export function shouldEmbedMignoloPdfLogo(
+  stripeAccount: DonationStripeAccount | null | undefined,
+): boolean {
+  return stripeAccount === "sponsor"
 }
 
 const PAGE_W = 612
@@ -145,7 +155,9 @@ async function buildDonationPdf(input: GenerateDonationPdfInput, fontMode: "noto
   /** Space between the stacked EAR and mignolo marks. Title gap stays below the lower logo. */
   const logoStackGap = 10
   const earLogo = await embedEarPdfLogo(doc)
-  const mignoloLogo = await embedMignoloPdfLogo(doc)
+  const mignoloLogo = shouldEmbedMignoloPdfLogo(input.stripeAccount)
+    ? await embedMignoloPdfLogo(doc)
+    : null
   if (earLogo) {
     const { width: logoW, height: logoH } = scaleEarPdfLogoSize(earLogo)
     const logoBottom = y - logoH
