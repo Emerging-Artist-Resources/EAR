@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
     /** Service role: RLS is not applied on this insert. `donor_id` is set from the session when present. */
     const supabase = getSupabaseServiceClient()
 
-    let recipientUserId: string | null = donationData.recipient_user_id ?? null
+    const recipientUserId: string | null = donationData.recipient_user_id ?? null
     let recipientName: string | null = null
     let designationOptionId: string | null = null
     let designationLabelSnapshot: string | null = null
@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
     const coverCard = Boolean(donationData.cover_card_fee)
     const coverFiscal = recipientUserId ? Boolean(donationData.cover_fiscal_fee) : false
     const chargedCents = computeGrossChargeCents(baseGiftCents, coverFiscal, coverCard)
-    const stripeAccount = donationStripeAccountForRecipient(recipientUserId)
+    const stripeAccount = donationStripeAccountForRecipient()
 
     const { data, error } = await supabase
       .from("donations")

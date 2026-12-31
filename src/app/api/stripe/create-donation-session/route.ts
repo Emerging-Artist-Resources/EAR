@@ -96,28 +96,24 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       )
     }
-    const stripeAccount = donationRow.stripe_account
+
+    if (donationRow.stripe_account === "sponsor") {
+      return NextResponse.json(
+        {
+          error: {
+            code: "BAD_REQUEST",
+            message: "This donation cannot start a new checkout",
+          },
+        },
+        { status: 400 },
+      )
+    }
 
     const donorEmail = donationRow.donor_email?.trim()
     if (!donorEmail) {
       return NextResponse.json(
         { error: "Cannot create checkout without donor email." },
         { status: 400 },
-      )
-    }
-
-    const sponsorKey = env.STRIPE_SPONSOR_SECRET_KEY
-    const useSponsorStripe = stripeAccount === "sponsor"
-
-    if (useSponsorStripe && !sponsorKey) {
-      return NextResponse.json(
-        {
-          error: {
-            code: "SERVICE_UNAVAILABLE",
-            message: "Donations are temporarily unavailable",
-          },
-        },
-        { status: 503 },
       )
     }
 
@@ -140,8 +136,7 @@ export async function POST(req: NextRequest) {
       recipientSlug = recipientProfile.slug
     }
 
-    const stripeSecret = useSponsorStripe ? sponsorKey! : env.STRIPE_SECRET_KEY
-    const stripe = new Stripe(stripeSecret, {
+    const stripe = new Stripe(env.STRIPE_SECRET_KEY, {
       apiVersion: STRIPE_API_VERSION,
     })
 
@@ -151,8 +146,39 @@ export async function POST(req: NextRequest) {
         if (existing.status === "open" && existing.url) {
           return createSuccessResponse({ url: existing.url }, 200)
         }
+        if (existing.status === "complete") {
+          return NextResponse.json(
+            {
+              error: {
+                code: "CONFLICT",
+                message: "Your payment is being confirmed.",
+              },
+            },
+            { status: 409 },
+          )
+        }
+        if (existing.status !== "expired" || existing.payment_status !== "unpaid") {
+          return NextResponse.json(
+            {
+              error: {
+                code: "SERVICE_UNAVAILABLE",
+                message: "Unable to start checkout. Please try again.",
+              },
+            },
+            { status: 503 },
+          )
+        }
       } catch (e) {
-        console.warn("Could not reuse checkout session, creating a new one:", e)
+        console.warn("Could not retrieve checkout session:", e)
+        return NextResponse.json(
+          {
+            error: {
+              code: "SERVICE_UNAVAILABLE",
+              message: "Unable to start checkout. Please try again.",
+            },
+          },
+          { status: 503 },
+        )
       }
     }
 
@@ -203,7 +229,7 @@ export async function POST(req: NextRequest) {
       metadata: {
         entity_type: "donation",
         entity_id: donationId,
-        stripe_account: stripeAccount,
+        stripe_account: "ear",
         donor_id: auth?.user.id || "",
         // Copied onto Payment Intent; webhook can fall back if needed (Stripe metadata value max 500 chars).
         donor_message: (donationRow.message ?? "").trim().slice(0, 450),
